@@ -3,7 +3,7 @@ data_dir = "data"
 
 [audio]
 sample_rate = 16000
-block_seconds = 10
+block_seconds = 30
 
 [models]
 whisper_name = "small"

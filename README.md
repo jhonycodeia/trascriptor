@@ -33,7 +33,7 @@ uv python install 3.12
 - **Limpiar:** borra el texto visible en la ventana. No modifica el TXT; los bloques nuevos seguirán apareciendo.
 - **X:** cierra la aplicación.
 
-La captura se divide en bloques de 10 segundos. Hasta dos bloques se transcriben simultáneamente y se muestran en orden, separados por espacios. El área visual muestra solo el texto reconocido; el archivo TXT también conserva la hora y el idioma de cada bloque.
+La captura se divide en bloques de 30 segundos, en línea con la ventana de audio que usa Whisper. Hasta dos bloques se transcriben simultáneamente y se muestran en orden, separados por espacios. El área visual muestra solo el texto reconocido; el archivo TXT también conserva la hora y el idioma de cada bloque.
 
 ## Archivos generados y recuperación
 
