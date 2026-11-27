@@ -1,0 +1,13 @@
+# Entorno y cachés de desarrollo
+.venv/
+.uv-cache/
+__pycache__/
+*.py[cod]
+
+# Archivos generados por la aplicación: modelos, transcripciones y audio temporal
+/data/
+
+# Artefactos de empaquetado de Python
+/build/
+/dist/
+*.egg-info/

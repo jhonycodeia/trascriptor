@@ -1,0 +1,22 @@
+[project]
+name = "transcriptor-local"
+version = "0.1.0"
+description = "Transcripción local por bloques del audio de salida de Windows"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper>=1.1.0",
+    "PySide6>=6.8.0",
+    "PyAudioWPatch>=0.2.12.9",
+    "numpy>=2.0.0",
+]
+
+[project.scripts]
+transcriptor-local = "transcriptor_local.app:run_app"
+
+[build-system]
+requires = ["hatchling>=1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/transcriptor_local"]

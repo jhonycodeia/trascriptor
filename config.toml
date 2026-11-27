@@ -1,0 +1,11 @@
+[app]
+data_dir = "data"
+
+[audio]
+sample_rate = 16000
+block_seconds = 10
+
+[models]
+whisper_name = "small"
+whisper_device = "cpu"
+whisper_compute_type = "int8"
