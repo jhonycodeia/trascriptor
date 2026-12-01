@@ -79,7 +79,7 @@ def _contains_audio(path, threshold: float = 24.0) -> bool:
 
 
 def _read_audio(path) -> np.ndarray:
-    """Load one 10-second WAV block as float audio for Whisper."""
+    """Load one WAV block as float audio for Whisper."""
     with wave.open(str(path), "rb") as wav_file:
         if wav_file.getnchannels() != 1 or wav_file.getsampwidth() != 2:
             raise ValueError("El bloque de audio debe ser PCM mono de 16 bits.")

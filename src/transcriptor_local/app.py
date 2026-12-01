@@ -6,10 +6,8 @@ from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QApplication, QStyleFactory
 
 from .config import AppConfig
-from .storage import TranscriptStore
 from .transcription import LocalTranscriber
-from .window import TranscriptionWindow, UiBus
-from .worker import TranscriptionWorker
+from .window import TranscriptionWindow
 
 
 def run_app() -> int:
@@ -21,20 +19,6 @@ def run_app() -> int:
     palette.setColor(QPalette.ColorRole.Window, palette.color(QPalette.ColorRole.Button))
     qt_app.setPalette(palette)
 
-    bus = UiBus()
-    store = TranscriptStore(config)
-    worker = TranscriptionWorker(
-        LocalTranscriber(config),
-        store,
-        on_status=bus.worker_status.emit,
-        on_transcript=bus.transcript_ready.emit,
-        on_error=bus.error.emit,
-        on_idle=bus.worker_idle.emit,
-    )
-    worker.start()
-    worker.recover_pending()
-
-    window = TranscriptionWindow(config, store, worker, bus)
-    window.attach_capture()
+    window = TranscriptionWindow(config, LocalTranscriber(config))
     window.show()
     return qt_app.exec()

@@ -1,13 +1,13 @@
 # Transcriptor local de audio de Windows
 
-Aplicación de escritorio para transcribir en español o inglés el audio que reproducen las aplicaciones de Windows. Captura la salida predeterminada con WASAPI loopback; **no usa el micrófono**. La interfaz clásica tiene los botones **Iniciar**, **Pausar** y **Limpiar**, además de la **X** para cerrar.
+Aplicación de escritorio para transcribir en español o inglés en dos columnas independientes. **Salida de Windows** captura lo que reproducen las aplicaciones por la salida predeterminada mediante WASAPI loopback. **Micrófono** captura la entrada predeterminada de Windows. Puedes usar cualquiera de las dos fuentes por separado o ambas a la vez.
 
 ## Requisitos
 
-- Windows 10/11 con altavoces o auriculares configurados como salida predeterminada.
+- Windows 10/11 con una salida de audio predeterminada y, para usar la segunda columna, un micrófono configurado como entrada predeterminada.
 - Python 3.12.
 - [`uv`](https://docs.astral.sh/uv/getting-started/installation/), el administrador de proyectos y paquetes de Astral.
-- Conexión a Internet para instalar las dependencias con `uv sync` y descargar Whisper la primera vez que se procese un bloque con audio. Después la transcripción funciona localmente; el audio no se envía a Internet.
+- Conexión a Internet para instalar las dependencias con `uv sync` y descargar Whisper la primera vez que se procese un bloque con audio. La captura y transcripción se ejecutan localmente.
 
 ## Instalar e iniciar
 
@@ -18,7 +18,7 @@ uv sync
 uv run transcriptor-local
 ```
 
-`uv sync` crea el entorno virtual local e instala las versiones fijadas en `uv.lock`. La ventana abre pausada; no empieza a capturar hasta pulsar **Iniciar**.
+`uv sync` crea el entorno virtual local e instala las versiones fijadas en `uv.lock`. Cada columna abre pausada y empieza a capturar al pulsar su botón **Iniciar**.
 
 Si `uv` no encuentra Python 3.12 instalado, puedes instalarlo con:
 
@@ -28,24 +28,26 @@ uv python install 3.12
 
 ## Uso
 
-- **Iniciar:** captura el audio que sale por el dispositivo predeterminado de Windows.
-- **Pausar:** detiene la captura y espera a que se procesen los bloques pendientes.
-- **Limpiar:** borra el texto visible en la ventana. No modifica el TXT; los bloques nuevos seguirán apareciendo.
-- **X:** cierra la aplicación.
+Cada columna tiene sus propios controles.
 
-La captura se divide en bloques de 30 segundos, en línea con la ventana de audio que usa Whisper. Hasta dos bloques se transcriben simultáneamente y se muestran en orden, separados por espacios. El área visual muestra solo el texto reconocido; el archivo TXT también conserva la hora y el idioma de cada bloque.
+- **Iniciar** comienza una sesión de la fuente elegida. Si esa columna muestra un error de transcripción o guardado, el botón reintenta el procesamiento.
+- **Pausar** detiene esa captura, cierra el bloque parcial y espera a que terminen sus bloques pendientes.
+- **Limpiar** vacía el texto visible de esa columna. Las transcripciones permanecen en el TXT correspondiente.
+- **X** cierra la aplicación y conserva los WAV que aún están pendientes.
+
+La captura se divide en bloques de 30 segundos. Las dos fuentes comparten un modelo Whisper local. Cada columna muestra el texto reconocido en orden, con un espacio entre bloques. El archivo TXT también conserva la hora y el idioma de cada bloque.
 
 ## Archivos generados y recuperación
 
-- Cada sesión crea `data/transcripcion_YYYYMMDD_HHMMSS.txt` y agrega cada resultado al final.
-- Los bloques sin voz se descartan y no agregan líneas vacías.
-- Los WAV temporales se guardan en `data/.pending/` mientras se procesan. Se eliminan al obtener su transcripción; si la transcripción falla, permanecen para reintentar con **Iniciar**.
+- Cada sesión de **Salida de Windows** crea `data/transcripcion_YYYYMMDD_HHMMSS.txt` y guarda sus WAV pendientes en `data/.pending/`.
+- Cada sesión de **Micrófono** crea `data/transcripcion_microfono_YYYYMMDD_HHMMSS.txt` y guarda sus WAV pendientes en `data/.pending/microphone/`.
+- Cada WAV se elimina después de guardar su texto en el TXT correspondiente o de confirmar que el bloque está vacío de voz. Si la transcripción o el guardado falla, el WAV queda disponible para reintentar con **Iniciar** en esa columna.
 - `data/models/whisper/` contiene el modelo local descargado.
-- Si se cierra la aplicación con bloques pendientes, intenta recuperarlos al iniciar.
+- Al abrir la aplicación, cada columna intenta recuperar los bloques pendientes de su fuente.
 
 La carpeta `data/` contiene datos privados y archivos generados. No se incluye en Git.
 
-Si no aparece texto, confirma que haya audio reproduciéndose y que la salida correcta esté seleccionada como dispositivo predeterminado de Windows.
+Si no aparece texto en **Salida de Windows**, comprueba la reproducción y la salida predeterminada. Para **Micrófono**, comprueba la entrada predeterminada y que Windows permita el acceso al micrófono a las aplicaciones de escritorio.
 
 ## Configuración
 
@@ -62,6 +64,7 @@ config.toml
 pyproject.toml
 uv.lock
 src/transcriptor_local/
+tests/
 ```
 
 No subas `.venv/`, `.uv-cache/`, `data/`, los WAV temporales, las transcripciones ni los modelos descargados. El programa crea `data/` y sus subcarpetas al ejecutarse.

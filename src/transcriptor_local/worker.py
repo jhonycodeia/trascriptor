@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import queue
 import threading
+from collections import deque
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
@@ -77,8 +78,9 @@ class TranscriptionWorker:
 
     def _run(self) -> None:
         futures: dict[Future[TranscriptBlock], AudioBlock] = {}
-        completed: dict[str, dict[int, tuple[AudioBlock, TranscriptBlock]]] = {}
-        next_to_write: dict[str, int] = {}
+        completed: dict[AudioBlock, TranscriptBlock] = {}
+        write_order: deque[AudioBlock] = deque()
+        retries: deque[AudioBlock] = deque()
         executor = ThreadPoolExecutor(
             max_workers=_MAX_PARALLEL_TRANSCRIPTIONS,
             thread_name_prefix="transcriptor-whisper",
@@ -90,27 +92,27 @@ class TranscriptionWorker:
                     break
 
                 if self._resume_event.is_set():
-                    self._flush_completed(completed, next_to_write)
+                    self._flush_completed(completed, write_order)
                 while (
                     self._resume_event.is_set()
-                    and len(futures) + sum(len(items) for items in completed.values())
-                    < _MAX_PARALLEL_TRANSCRIPTIONS
+                    and not self._stop_event.is_set()
+                    and len(futures) + len(completed) < _MAX_PARALLEL_TRANSCRIPTIONS
                 ):
-                    try:
-                        block = self._queue.get_nowait()
-                    except queue.Empty:
-                        break
-                    if block is None:
+                    if retries:
+                        block = retries.popleft()
+                    else:
+                        try:
+                            block = self._queue.get(timeout=0 if futures else 0.1)
+                        except queue.Empty:
+                            break
                         self._queue.task_done()
-                        continue
-                    self._queue.task_done()
-                    next_to_write.setdefault(block.session_id, block.sequence)
+                        if block is None:
+                            break
+                        write_order.append(block)
+                    if self._stop_event.is_set():
+                        break
                     if self._store.has_block(block.session_id, block.sequence):
-                        transcript = _empty_transcript(block)
-                        completed.setdefault(block.session_id, {})[block.sequence] = (
-                            block,
-                            transcript,
-                        )
+                        completed[block] = _empty_transcript(block)
                     else:
                         self._on_status(
                             f"Transcribiendo bloque {block.sequence:06d} "
@@ -124,27 +126,24 @@ class TranscriptionWorker:
                         timeout=0.1,
                         return_when=FIRST_COMPLETED,
                     )
+                    if self._stop_event.is_set():
+                        break
                     for future in done:
                         block = futures.pop(future)
                         try:
                             transcript = future.result()
                         except Exception as exc:
-                            self._queue.put(block)
+                            retries.append(block)
                             self._resume_event.clear()
                             self._on_error(
                                 "No se pudo transcribir el bloque. El WAV se conservó; "
                                 f"pulsa Iniciar para reintentar. Detalle: {exc}"
                             )
                             continue
-                        completed.setdefault(block.session_id, {})[block.sequence] = (
-                            block,
-                            transcript,
-                        )
-                        # Audio is no longer needed once the transcription result exists.
-                        self._store.remove_audio(block)
+                        completed[block] = transcript
 
-                if self._resume_event.is_set():
-                    self._flush_completed(completed, next_to_write)
+                if self._resume_event.is_set() and not self._stop_event.is_set():
+                    self._flush_completed(completed, write_order)
                 if self.pending_count == 0:
                     self._announce_idle()
         finally:
@@ -152,35 +151,30 @@ class TranscriptionWorker:
 
     def _flush_completed(
         self,
-        completed: dict[str, dict[int, tuple[AudioBlock, TranscriptBlock]]],
-        next_to_write: dict[str, int],
+        completed: dict[AudioBlock, TranscriptBlock],
+        write_order: deque[AudioBlock],
     ) -> None:
-        for session_id, results in list(completed.items()):
-            sequence = next_to_write.get(session_id)
-            while sequence is not None and sequence in results:
-                block, transcript = results[sequence]
-                try:
-                    self._store.append(transcript)
-                    self._store.remove_audio(block)
-                except Exception as exc:
-                    self._resume_event.clear()
-                    self._on_error(
-                        "No se pudo finalizar el guardado o limpiar el WAV del bloque. "
-                        f"Pulsa Iniciar para reintentar. Detalle: {exc}"
-                    )
-                    return
-                if transcript.text:
-                    self._on_transcript(transcript)
-                del results[sequence]
-                with self._pending_lock:
-                    self._pending_blocks = max(0, self._pending_blocks - 1)
-                    remaining = self._pending_blocks
-                self._on_status(f"Bloque guardado; pendientes: {remaining}")
-                sequence += 1
-            if sequence is not None:
-                next_to_write[session_id] = sequence
-            if not results:
-                completed.pop(session_id, None)
+        while write_order and write_order[0] in completed:
+            block = write_order[0]
+            transcript = completed[block]
+            try:
+                self._store.append(transcript)
+                self._store.remove_audio(block)
+            except Exception as exc:
+                self._resume_event.clear()
+                self._on_error(
+                    "No se pudo finalizar el guardado o limpiar el WAV del bloque. "
+                    f"Pulsa Iniciar para reintentar. Detalle: {exc}"
+                )
+                return
+            if transcript.text:
+                self._on_transcript(transcript)
+            del completed[block]
+            write_order.popleft()
+            with self._pending_lock:
+                self._pending_blocks = max(0, self._pending_blocks - 1)
+                remaining = self._pending_blocks
+            self._on_status(f"Bloque guardado; pendientes: {remaining}")
 
     def _announce_idle(self) -> None:
         with self._pending_lock:

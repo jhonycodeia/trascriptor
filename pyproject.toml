@@ -1,7 +1,7 @@
 [project]
 name = "transcriptor-local"
 version = "0.1.0"
-description = "Transcripción local por bloques del audio de salida de Windows"
+description = "Transcripción local por bloques de la salida y el micrófono de Windows"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
